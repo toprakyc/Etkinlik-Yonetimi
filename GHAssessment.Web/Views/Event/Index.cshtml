@@ -1,0 +1,99 @@
+@model IEnumerable<GHAssessment.Core.Entities.Event>
+@{
+    ViewData["Title"] = "Planlanan Etkinlikler";
+    var imageUrls = new[]
+    {
+        "https://images.unsplash.com/photo-1521412644187-c49fa049e84d?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1518609878373-06d740f60d8b?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&w=900&q=70",
+        "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=900&q=70"
+    };
+    var events = Model.ToArray();
+}
+
+<div class="row mb-4 align-items-center">
+    <div class="col-md-8">
+        <h2 class="fw-bold text-dark"><i class="fa-solid fa-list me-2 text-primary"></i>Planlanan Etkinlikler</h2>
+        <p class="text-muted">Yaklaşan etkinlikleri görüntüleyebilir, detaylarına inebilirsiniz.</p>
+    </div>
+    <div class="col-md-4 text-md-end">
+        <a asp-action="Create" asp-controller="Event" class="btn btn-primary btn-lg shadow-sm"><i class="fa-solid fa-plus me-2"></i>Yeni Etkinlik</a>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="input-group">
+            <span class="input-group-text bg-white border-end-0"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+            <input type="text" id="eventSearch" value="@(ViewBag.Search ?? string.Empty)" class="form-control border-start-0 ps-0" placeholder="Etkinlik arayın..." autofocus />
+        </div>
+    </div>
+</div>
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="eventList">
+    @if (!events.Any()) {
+        <div class="col-12 w-100 mt-5 text-center">
+            <h4 class="text-muted">Planlanmış henüz bir etkinlik yok.</h4>
+            <a asp-action="Create" class="btn btn-outline-primary mt-3">Hemen Oluştur</a>
+        </div>
+    }
+    @for (var i = 0; i < events.Length; i++) {
+        var item = events[i];
+        var imageUrl = imageUrls[i % imageUrls.Length];
+        <div class="col event-card" data-event-title="@item.Title.ToLower()">
+            <div class="card h-100 border-0 shadow-sm transition-hover overflow-hidden">
+                <div class="event-card-media" style="background-image:url('@imageUrl')"></div>
+                <div class="card-body p-0">
+                    <div class="content-panel">
+                        <h5 class="card-title fw-bold text-dark mb-2">@item.Title</h5>
+                        <p class="text-secondary small mb-3"><i class="fa-regular fa-calendar me-2"></i>@item.Date.ToString("dd MMM yyyy HH:mm")</p>
+                        <p class="text-secondary small mb-3"><i class="fa-solid fa-location-dot me-2"></i>@item.Location</p>
+                        @if (!string.IsNullOrWhiteSpace(item.Details)) {
+                            <p class="card-text text-muted small text-truncate mb-3">@item.Details</p>
+                        }
+                    </div>
+                </div>
+                <div class="card-footer bg-transparent border-0 pb-3 pt-0">
+                    <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-outline-primary w-100 rounded-pill">Detayı Gör <i class="fa-solid fa-arrow-right ms-1"></i></a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+<div class="row mt-4" id="noResultsMessage" style="display:none;">
+    <div class="col-12 text-center">
+        <h5 class="text-muted">Aramanıza uygun etkinlik bulunamadı.</h5>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const searchInput = document.getElementById('eventSearch');
+        const cards = document.querySelectorAll('.event-card');
+        const noResults = document.getElementById('noResultsMessage');
+
+        function filterEvents() {
+            const query = searchInput.value.trim().toLowerCase();
+            let visibleCount = 0;
+
+            cards.forEach(card => {
+                const title = card.getAttribute('data-event-title') || '';
+                const matches = query === '' || title.startsWith(query);
+                card.style.display = matches ? 'block' : 'none';
+                if (matches) visibleCount++;
+            });
+
+            noResults.style.display = visibleCount === 0 ? 'block' : 'none';
+        }
+
+        searchInput.addEventListener('input', filterEvents);
+        filterEvents();
+    });
+</script>
+}

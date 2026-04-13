@@ -1,0 +1,204 @@
+@{
+    ViewData["Title"] = "GoRest SPA Manager";
+}
+
+<div class="container mt-4">
+    <div class="card bg-dark text-white border-0 shadow mb-4">
+        <div class="card-body p-4 d-flex justify-content-between align-items-center">
+            <div>
+                <h2 class="fw-bold mb-0"><i class="fa-solid fa-bolt text-warning me-2"></i>GoRest SPA</h2>
+                <p class="mb-0 text-white-50">Local State & PushState CRUD</p>
+            </div>
+            <div class="d-flex gap-2 align-items-center" style="min-width: 320px;">
+                <input type="text" id="apiToken" class="form-control flex-grow-1" placeholder="Access Token Girin" autocomplete="off" style="min-width: 320px; max-width: 680px;">
+                <button class="btn btn-warning btn-sm" onclick="saveToken()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="spa-container"></div>
+</div>
+
+@section Scripts {
+    <script>
+        const API_URL = 'https://gorest.co.in/public/v2/users';
+        let localUsers = [];
+        let currentToken = localStorage.getItem('gorest_token') || '';
+
+        $(document).ready(() => {
+            $('#apiToken').val(currentToken);
+            handleRoute();
+        });
+
+        window.saveToken = function() {
+            currentToken = $('#apiToken').val().trim();
+            localStorage.setItem('gorest_token', currentToken);
+            alert("Token kaydedildi!");
+            renderList(true);
+        };
+
+        const getHeaders = () => {
+            const headers = { 'Content-Type': 'application/json' };
+            if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
+            return headers;
+        };
+
+        function handleRoute() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const mode = urlParams.get('mode');
+            const id = urlParams.get('id');
+
+            if (mode === 'create') renderForm();
+            else if (mode === 'edit' && id) renderForm(id);
+            else renderList();
+        }
+
+        function navigateTo(mode, id = null) {
+            let url = window.location.pathname;
+            if (mode !== 'list') {
+                url += '?mode=' + mode;
+                if (id) url += '&id=' + id;
+            }
+            history.pushState({ mode, id }, "", url);
+            handleRoute();
+        }
+
+        window.onpopstate = () => handleRoute();
+
+        function renderList(forceApi = false) {
+            if (localUsers.length > 0 && !forceApi) {
+                drawTable();
+                return;
+            }
+
+            $('#spa-container').html('<div class="text-center p-5"><div class="spinner-border"></div></div>');
+            
+            $.ajax({
+                url: API_URL,
+                type: 'GET',
+                headers: getHeaders(),
+                success: function(data) {
+                    localUsers = data;
+                    drawTable();
+                },
+                error: () => $('#spa-container').html('<div class="alert alert-danger">Veri çekilemedi. Token kontrol et!</div>')
+            });
+        }
+
+        function drawTable() {
+            let html = `
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                        <h5 class="mb-0 fw-bold">Kullanıcılar</h5>
+                        <button onclick="navigateTo('create')" class="btn btn-success"><i class="fa-solid fa-plus"></i> Yeni Kullanıcı</button>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr><th>ID</th><th>İsim</th><th>E-posta</th><th>Cinsiyet</th><th>Durum</th><th class="text-end">İşlemler</th></tr>
+                            </thead>
+                            <tbody>`;
+
+            localUsers.forEach(u => {
+                html += `
+                    <tr id="user-row-${u.id}">
+                        <td>${u.id}</td>
+                        <td class="user-name">${u.name}</td>
+                        <td class="user-email">${u.email}</td>
+                        <td class="user-gender">${u.gender}</td>
+                        <td><span class="badge ${u.status === 'active' ? 'bg-success' : 'bg-secondary'} user-status">${u.status}</span></td>
+                        <td class="text-end">
+                            <button onclick="navigateTo('edit', ${u.id})" class="btn btn-sm btn-outline-primary me-1"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="deleteUser(${u.id})" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+            });
+
+            html += `</tbody></table></div></div>`;
+            $('#spa-container').html(html);
+        }
+
+        function renderForm(id = null) {
+            let user = id ? localUsers.find(u => u.id == id) : null;
+            
+            let formHtml = `
+                <div class="card shadow border-0">
+                    <div class="card-header bg-white py-3">
+                        <h5 class="mb-0 fw-bold">${id ? 'Düzenle' : 'Yeni Kayıt'}</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="userForm">
+                            <div class="row g-3">
+                                <div class="col-md-6"><label class="form-label">İsim</label><input type="text" id="uName" class="form-control" value="${user?.name || ''}" required></div>
+                                <div class="col-md-6"><label class="form-label">E-posta</label><input type="email" id="uEmail" class="form-control" value="${user?.email || ''}" required></div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Cinsiyet</label>
+                                    <select id="uGender" class="form-select">
+                                        <option value="male" ${user?.gender == 'male' ? 'selected' : ''}>Erkek</option>
+                                        <option value="female" ${user?.gender == 'female' ? 'selected' : ''}>Kadın</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Durum</label>
+                                    <select id="uStatus" class="form-select">
+                                        <option value="active" ${user?.status == 'active' ? 'selected' : ''}>Aktif</option>
+                                        <option value="inactive" ${user?.status == 'inactive' ? 'selected' : ''}>İnaktif</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mt-4 d-flex gap-2">
+                                <button type="submit" class="btn btn-primary btn-lg">Kaydet</button>
+                                <button type="button" onclick="navigateTo('list')" class="btn btn-light btn-lg">İptal</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>`;
+            
+            $('#spa-container').html(formHtml);
+
+            $('#userForm').submit(function(e) {
+                e.preventDefault();
+                let payload = { 
+                    name: $('#uName').val(), 
+                    email: $('#uEmail').val(), 
+                    gender: $('#uGender').val(), 
+                    status: $('#uStatus').val() 
+                };
+
+                $.ajax({
+                    url: id ? `${API_URL}/${id}` : API_URL,
+                    type: id ? 'PUT' : 'POST',
+                    headers: getHeaders(),
+                    data: JSON.stringify(payload),
+                    success: function(res) {
+                        if (id) {
+                            let idx = localUsers.findIndex(u => u.id == id);
+                            if (idx !== -1) {
+                                localUsers[idx] = res;
+                            } else {
+                                localUsers.push(res);
+                            }
+                        } else {
+                            localUsers.push(res);
+                        }
+                        navigateTo('list');
+                    },
+                    error: (xhr) => alert("Hata: " + xhr.status)
+                });
+            });
+        }
+
+        window.deleteUser = function(id) {
+            if(!confirm("Emin misin?")) return;
+            $.ajax({
+                url: `${API_URL}/${id}`,
+                type: 'DELETE',
+                headers: getHeaders(),
+                success: () => {
+                    localUsers = localUsers.filter(u => u.id != id); 
+                    drawTable(); 
+                }
+            });
+        };
+    </script>
+}

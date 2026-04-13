@@ -1,0 +1,228 @@
+@using GHAssessment.Core.Entities
+@model GHAssessment.Core.Entities.Event
+@{
+    ViewData["Title"] = "Etkinlik Detayı";
+    var allParticipants = ViewBag.AllParticipants as IEnumerable<Participant>;
+}
+
+<div class="row">
+    <div class="col-lg-8 mb-4">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-body p-5">
+                <form id="eventDetailsForm">
+                    <input type="hidden" id="eventId" value="@Model.Id" />
+
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div class="d-flex align-items-center gap-3">
+                            <button type="button" id="btnEditEvent" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-pen me-1"></i>Düzenle</button>
+                            <h2 class="fw-bold text-dark mb-0" id="displayTitle">@Model.Title</h2>
+                        </div>
+                        <span class="badge bg-primary fs-6 px-3 py-2" id="displayDate"><i class="fa-regular fa-calendar me-2"></i>@Model.Date.ToString("dd MMM yyyy HH:mm")</span>
+                    </div>
+
+                    <div id="readOnlyView">
+                        <h5 class="text-muted mb-4" id="displayLocation"><i class="fa-solid fa-location-dot me-2"></i>@Model.Location</h5>
+                        <hr />
+                        <h5 class="fw-bold mt-4 mb-3">Etkinlik Ayrıntıları</h5>
+                        <p class="fs-5 text-secondary" style="line-height: 1.8;" id="displayDetails">@Model.Details</p>
+                    </div>
+
+                    <div id="editPanel" style="display:none;">
+                        <div class="mb-4">
+                            <label for="eventTitle" class="form-label small text-uppercase text-muted">Etkinlik Başlığı</label>
+                            <input type="text" id="eventTitle" class="form-control form-control-lg" value="@Model.Title" />
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="eventDate" class="form-label small text-uppercase text-muted">Tarih</label>
+                            <input type="datetime-local" id="eventDate" class="form-control" value="@Model.Date.ToString("yyyy-MM-ddTHH:mm")" />
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="eventLocation" class="form-label small text-uppercase text-muted">Yer</label>
+                            <input type="text" id="eventLocation" class="form-control form-control-lg" value="@Model.Location" />
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="eventDetails" class="form-label small text-uppercase text-muted">Ayrıntılar</label>
+                            <textarea id="eventDetails" class="form-control form-control-lg" rows="5">@Model.Details</textarea>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-3">
+                            <button type="button" id="btnSaveEvent" class="btn btn-primary btn-lg"><i class="fa-solid fa-save me-2"></i>Güncelle</button>
+                            <button type="button" id="btnCancelEdit" class="btn btn-secondary btn-lg">İptal</button>
+                            <span id="updateResult" class="text-success d-none">Bilgiler güncellendi.</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-5">
+                        <a asp-action="Index" class="btn btn-outline-secondary"><i class="fa-solid fa-arrow-left me-2"></i>Listeye Dön</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4 mb-4">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white border-0 pt-4 pb-0">
+                <h5 class="fw-bold"><i class="fa-solid fa-users text-primary me-2"></i>Katılımcı Listesi</h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush" id="participantList">
+                    @if(Model.Participants.Any()) {
+                        @foreach(var p in Model.Participants) {
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0" id="li-participant-@p.Id">
+                                <div>
+                                    <div class="fw-bold">@p.FirstName @p.LastName</div>
+                                    <small class="text-muted">@p.Email</small>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-danger remove-participant-btn" data-id="@p.Id" title="Çıkar">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </li>
+                        }
+                    } else {
+                        <li class="list-group-item px-0 text-muted" id="noParticipantMsg">Henüz katılımcı yok.</li>
+                    }
+                </ul>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 bg-light">
+            <div class="card-body">
+                <h6 class="fw-bold mb-3"><i class="fa-solid fa-user-plus me-2"></i>Sonradan Katılımcı Ekle</h6>
+                <div class="input-group mb-3">
+                    <select id="newParticipantSelect" class="form-select">
+                        <option value="">-- Katılımcı Seç --</option>
+                        @if(allParticipants != null) {
+                            @foreach(var ap in allParticipants) {
+                                <option value="@ap.Id">@ap.FirstName @ap.LastName</option>
+                            }
+                        }
+                    </select>
+                    <button class="btn btn-primary" type="button" id="btnAddParticipant">Ekle</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            var eventId = @Model.Id;
+
+            $(document).on('click', '.remove-participant-btn', function() {
+                var btn = $(this);
+                var pId = btn.data('id');
+
+                $.ajax({
+                    url: '@Url.Action("RemoveParticipant", "Event")',
+                    type: 'POST',
+                    data: { eventId: eventId, participantId: pId },
+                    success: function(res) {
+                        if(res.success) {
+                            $('#li-participant-' + pId).fadeOut(300, function() { $(this).remove(); });
+                        } else {
+                            alert(res.message);
+                        }
+                    },
+                    error: function() {
+                        alert("İşlem sırasında bir hata oluştu.");
+                    }
+                });
+            });
+
+            $('#btnAddParticipant').click(function() {
+                var pId = $('#newParticipantSelect').val();
+                if(!pId) {
+                    alert('Lütfen listeden bir katılımcı seçin.');
+                    return;
+                }
+
+                $.ajax({
+                    url: '@Url.Action("AddParticipant", "Event")',
+                    type: 'POST',
+                    data: { eventId: eventId, participantId: pId },
+                    success: function(res) {
+                        if(res.success) {
+                            $('#noParticipantMsg').remove();
+                            if($('#li-participant-' + res.pId).length === 0) {
+                                var newLi = `
+                                    <li class="list-group-item d-flex justify-content-between align-items-center px-0" id="li-participant-${res.pId}" style="display:none;">
+                                        <div>
+                                            <div class="fw-bold">${res.participantName}</div>
+                                            <small class="text-muted">${res.email}</small>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-danger remove-participant-btn" data-id="${res.pId}" title="Çıkar">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </li>
+                                `;
+                                $('#participantList').append(newLi);
+                                $('#li-participant-' + res.pId).fadeIn();
+                            }
+                        } else {
+                            alert(res.message);
+                        }
+                    },
+                    error: function() {
+                        alert("İşlem sırasında bir hata oluştu.");
+                    }
+                });
+            });
+
+            $('#btnEditEvent').click(function() {
+                $('#readOnlyView').slideUp(200);
+                $('#editPanel').slideDown(200);
+            });
+
+            $('#btnCancelEdit').click(function() {
+                $('#editPanel').slideUp(200);
+                $('#readOnlyView').slideDown(200);
+                $('#eventTitle').val($('#displayTitle').text().trim());
+                $('#eventDate').val(new Date('@Model.Date.ToString("yyyy-MM-ddTHH:mm")').toISOString().slice(0,16));
+                $('#eventLocation').val($('#displayLocation').text().trim());
+                $('#eventDetails').val($('#displayDetails').text().trim());
+            });
+
+            $('#btnSaveEvent').click(function() {
+                var id = $('#eventId').val();
+                var title = $('#eventTitle').val();
+                var date = $('#eventDate').val();
+                var location = $('#eventLocation').val();
+                var details = $('#eventDetails').val();
+
+                $.ajax({
+                    url: '@Url.Action("UpdateEvent", "Event")',
+                    type: 'POST',
+                    data: {
+                        id: id,
+                        title: title,
+                        date: date,
+                        location: location,
+                        details: details
+                    },
+                    success: function(res) {
+                        if(res.success) {
+                            $('#displayTitle').text(title);
+                            $('#displayDate').text(res.date);
+                            $('#displayLocation').html('<i class="fa-solid fa-location-dot me-2"></i>' + res.location);
+                            $('#displayDetails').text(res.details);
+                            $('#updateResult').removeClass('d-none').text('Etkinlik bilgileri güncellendi.');
+                            $('#editPanel').slideUp(200);
+                            $('#readOnlyView').slideDown(200);
+                            setTimeout(function() { $('#updateResult').addClass('d-none'); }, 3000);
+                        } else {
+                            alert(res.message);
+                        }
+                    },
+                    error: function() {
+                        alert('İşlem sırasında bir hata oluştu.');
+                    }
+                });
+            });
+        });
+    </script>
+}

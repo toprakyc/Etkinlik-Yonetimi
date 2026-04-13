@@ -1,0 +1,316 @@
+@model GHAssessment.Web.Models.EventCreateViewModel
+@{
+    ViewData["Title"] = "Etkinlik Ekle";
+}
+
+<style>
+    .participant-card { transition: all 0.3s ease; border-left: 4px solid transparent; }
+    .participant-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    .participant-card.selected { border-left-color: #0d6efd; background-color: #f8fbff; }
+    .search-container { position: sticky; top: 10px; z-index: 100; }
+    .selected-count { font-size: 0.8rem; padding: 2px 8px; border-radius: 20px; }
+    .scrollable-list { max-height: 500px; overflow-y: auto; overflow-x: hidden; }
+    .toast-container { z-index: 10000 !important; }
+</style>
+
+<div class="toast-container position-fixed top-0 end-0 p-3">
+    <div id="successToast" class="toast align-items-center text-white bg-success border-0 shadow-lg" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fa-solid fa-check-circle me-2"></i> <span id="toastMessage">İşlem başarıyla tamamlandı.</span>
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-11">
+        <div class="card shadow-lg border-0 rounded-4">
+            <div class="card-header bg-primary text-white py-3 rounded-top-4 d-flex justify-content-between align-items-center">
+                <h4 class="mb-0"><i class="fa-solid fa-calendar-plus me-2"></i>Yeni Etkinlik Oluştur</h4>
+                <a asp-action="Index" class="btn btn-outline-light btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>Listeye Dön</a>
+            </div>
+            <div class="card-body p-4">
+                <form asp-action="Create" method="post" id="createEventForm">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                    <div class="row mb-5">
+                        <div class="col-md-4">
+                            <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-info-circle me-2"></i>Genel Bilgiler</h5>
+                            <div class="mb-3">
+                                <label asp-for="Title" class="form-label fw-bold small text-uppercase">Etkinlik Başlığı</label>
+                                <input asp-for="Title" class="form-control" placeholder="Örn: Yıl Sonu Toplantısı" />
+                                <span asp-validation-for="Title" class="text-danger"></span>
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Date" class="form-label fw-bold small text-uppercase">Tarih / Saat</label>
+                                <input asp-for="Date" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" id="eventDate" />
+                                <span asp-validation-for="Date" class="text-danger"></span>
+                                <div id="dateWarning" class="text-danger mt-1 small fw-bold" style="display:none;">Geçmiş bir tarih seçilemez!</div>
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Location" class="form-label fw-bold small text-uppercase">Yer</label>
+                                <input asp-for="Location" class="form-control" placeholder="Örn: B2 Salonu" />
+                                <span asp-validation-for="Location" class="text-danger"></span>
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Details" class="form-label fw-bold small text-uppercase">Ayrıntılar</label>
+                                <textarea asp-for="Details" class="form-control" rows="3"></textarea>
+                                <span asp-validation-for="Details" class="text-danger"></span>
+                            </div>
+                        </div>
+
+                        <div class="col-md-8 border-start">
+                            <div class="d-flex justify-content-between align-items-center mb-3 px-3">
+                                <h5 class="fw-bold text-primary mb-0">
+                                    <i class="fa-solid fa-users me-2"></i>Katılımcı Yönetimi
+                                    <span class="badge bg-primary selected-count ms-2" id="badgeCount">0 Seçili</span>
+                                </h5>
+                            </div>
+                            
+                            <div class="row px-3">
+                                <div class="col-md-7">
+                                    <div class="input-group mb-3 shadow-sm search-container">
+                                        <span class="input-group-text bg-white border-end-0"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                                        <input type="text" id="participantSearch" class="form-control border-start-0 ps-0" placeholder="Katılımcı ara..." />
+                                    </div>
+                                    
+                                    <div class="scrollable-list pe-2" id="participantContainer">
+                                        @for (int i = 0; i < Model.AvailableParticipants?.Count; i++)
+                                        {
+                                            <div class="card mb-2 participant-card border" data-name="@Model.AvailableParticipants[i].FullName.ToLower()">
+                                                <div class="card-body p-2 d-flex align-items-center">
+                                                    <div class="form-check mb-0 me-2">
+                                                        <input type="hidden" asp-for="AvailableParticipants[i].Id" />
+                                                        <input type="hidden" asp-for="AvailableParticipants[i].FullName" id="nameHidden_@i" />
+                                                        <input asp-for="AvailableParticipants[i].IsSelected" class="form-check-input select-check" onchange="updateSelectedList(this, '@i')" />
+                                                    </div>
+                                                    <div class="flex-grow-1">
+                                                        <label class="form-check-label d-block fw-bold small mb-0" id="nameLabel_@i">
+                                                            @Model.AvailableParticipants[i].FullName
+                                                        </label>
+                                                    </div>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm border-0" onclick="openEditModal('@Model.AvailableParticipants[i].Id', '@i')">
+                                                        <i class="fa-solid fa-pen-to-square"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="col-md-5">
+                                    <div class="bg-light rounded-3 p-3 min-vh-50 shadow-sm border h-100">
+                                        <h6 class="fw-bold mb-3 small text-muted"><i class="fa-solid fa-list-check me-2"></i>SEÇİLEN KATILIMCILAR</h6>
+                                        <div id="selectedList" class="d-flex flex-wrap gap-2">
+                                            <div class="text-muted small italic w-100 py-4 text-center" id="emptyMsg">Henüz kimse seçilmedi.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-end pt-3 border-top">
+                        <button type="submit" class="btn btn-primary px-5 btn-lg rounded-pill shadow"><i class="fa-solid fa-save me-2"></i>Etkinliği Oluştur</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="modalTitle"><i class="fa-solid fa-user-edit me-2"></i>Katılımcı Düzenle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 text-center" id="modalLoading" style="display:none;">
+                <div class="spinner-border text-primary" role="status"></div>
+                <p class="mt-2 text-muted">Yükleniyor...</p>
+            </div>
+            <div class="modal-body p-4" id="modalFormBody">
+                <input type="hidden" id="editId" />
+                <input type="hidden" id="editIndex" />
+                <div class="mb-3 text-start">
+                    <label class="form-label fw-bold small">AD</label>
+                    <input type="text" id="editFirstName" class="form-control shadow-sm" />
+                </div>
+                <div class="mb-3 text-start">
+                    <label class="form-label fw-bold small">SOYAD</label>
+                    <input type="text" id="editLastName" class="form-control shadow-sm" />
+                </div>
+                <div class="mb-3 text-start">
+                    <label class="form-label fw-bold small">E-POSTA</label>
+                    <input type="email" id="editEmail" class="form-control shadow-sm" />
+                </div>
+                <input type="hidden" id="editStatus" value="true" />
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary border-0" data-bs-dismiss="modal">İptal</button>
+                <button type="button" id="saveButton" class="btn btn-primary px-4 shadow-sm" onclick="saveParticipantChanges()">
+                    <i class="fa-solid fa-save me-1"></i> Güncelle
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const successToast = new bootstrap.Toast(document.getElementById('successToast'));
+
+    function showToast(message) {
+        document.getElementById('toastMessage').innerText = message;
+        successToast.show();
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('participantSearch').addEventListener('keyup', function() {
+            let val = this.value.toLowerCase();
+            document.querySelectorAll('.participant-card').forEach(card => {
+                let name = card.getAttribute('data-name');
+                card.style.display = name.includes(val) ? 'block' : 'none';
+            });
+        });
+
+        var dateInput = document.getElementById('eventDate');
+        var dateWarning = document.getElementById('dateWarning');
+        
+        dateInput.addEventListener('change', function () {
+            if (new Date(this.value) < new Date()) {
+                dateWarning.style.display = 'block';
+                this.classList.add('is-invalid');
+            } else {
+                dateWarning.style.display = 'none';
+                this.classList.remove('is-invalid');
+            }
+        });
+    });
+
+    function updateSelectedList(checkbox, index) {
+        const card = checkbox.closest('.participant-card');
+        const list = document.getElementById('selectedList');
+        const emptyMsg = document.getElementById('emptyMsg');
+        const name = document.getElementById('nameLabel_' + index).innerText;
+        
+        if (checkbox.checked) {
+            card.classList.add('selected');
+            const item = `<span class="badge bg-white text-dark shadow-sm border p-2 d-flex align-items-center rounded-pill" id="selectedItem_${index}">
+                <i class="fa-solid fa-user-check text-success me-2"></i>${name}
+                <button type="button" class="btn-close ms-2" style="font-size: 0.6rem" onclick="unselectParticipant('${index}')"></button>
+            </span>`;
+            list.insertAdjacentHTML('beforeend', item);
+        } else {
+            card.classList.remove('selected');
+            const item = document.getElementById('selectedItem_' + index);
+            if (item) item.remove();
+        }
+
+        const count = document.querySelectorAll('.select-check:checked').length;
+        document.getElementById('badgeCount').innerText = count + ' Seçili';
+        emptyMsg.style.display = count > 0 ? 'none' : 'block';
+    }
+
+    function unselectParticipant(index) {
+        const chk = document.querySelector(`input[name="AvailableParticipants[${index}].IsSelected"]`);
+        if (chk) {
+            chk.checked = false;
+            updateSelectedList(chk, index);
+        }
+    }
+
+    async function openEditModal(id, index) {
+        document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-user-edit me-2"></i>Katılımcı Düzenle';
+        document.getElementById('saveButton').innerHTML = '<i class="fa-solid fa-save me-1"></i> Güncelle';
+        document.getElementById('modalLoading').style.display = 'block';
+        document.getElementById('modalFormBody').style.display = 'none';
+        
+        var myModal = new bootstrap.Modal(document.getElementById('editModal'));
+        myModal.show();
+
+        try {
+            const response = await fetch(`/Participant/GetByIdAjax/${id}`);
+            const data = await response.json();
+            
+            document.getElementById('editId').value = data.id;
+            document.getElementById('editIndex').value = index;
+            document.getElementById('editFirstName').value = data.firstName;
+            document.getElementById('editLastName').value = data.lastName;
+            document.getElementById('editEmail').value = data.email;
+            document.getElementById('editStatus').value = data.status;
+
+            document.getElementById('modalLoading').style.display = 'none';
+            document.getElementById('modalFormBody').style.display = 'block';
+        } catch (error) {
+            alert('Bilgiler çekilemedi.');
+            myModal.hide();
+        }
+    }
+
+    function openNewParticipantModal() {
+        document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-user-plus me-2"></i>Yeni Katılımcı Ekle';
+        document.getElementById('saveButton').innerHTML = '<i class="fa-solid fa-plus me-1"></i> Kaydet';
+        document.getElementById('editId').value = '';
+        document.getElementById('editIndex').value = '';
+        document.getElementById('editFirstName').value = '';
+        document.getElementById('editLastName').value = '';
+        document.getElementById('editEmail').value = '';
+        document.getElementById('editStatus').value = true;
+        
+        document.getElementById('modalLoading').style.display = 'none';
+        document.getElementById('modalFormBody').style.display = 'block';
+        
+        new bootstrap.Modal(document.getElementById('editModal')).show();
+    }
+
+    async function saveParticipantChanges() {
+        const id = document.getElementById('editId').value;
+        const index = document.getElementById('editIndex').value;
+        const isNew = id === '';
+        
+        const reqData = {
+            id: isNew ? 0 : parseInt(id),
+            firstName: document.getElementById('editFirstName').value,
+            lastName: document.getElementById('editLastName').value,
+            email: document.getElementById('editEmail').value,
+            status: document.getElementById('editStatus').value === 'true'
+        };
+
+        const url = isNew ? '/Participant/Create' : '/Participant/UpdateAjax';
+        const fetchUrl = isNew ? '/Participant/UpdateAjax' : '/Participant/UpdateAjax';
+
+        const response = await fetch('/Participant/UpdateAjax', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(reqData)
+        });
+
+        const result = await response.json();
+        if (result.success) {
+            if (!isNew) {
+                document.getElementById('nameLabel_' + index).innerText = result.fullName;
+                document.getElementById('nameHidden_' + index).value = result.fullName;
+                
+                const selectedItem = document.getElementById('selectedItem_' + index);
+                if (selectedItem) {
+                    selectedItem.innerHTML = `<i class="fa-solid fa-user-check text-success me-2"></i>${result.fullName}
+                        <button type="button" class="btn-close ms-2" style="font-size: 0.6rem" onclick="unselectParticipant('${index}')"></button>`;
+                }
+            }
+
+            bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+            showToast(isNew ? 'Katılımcı başarıyla eklendi!' : 'Katılımcı başarıyla güncellendi!');
+            
+            if(isNew) { setTimeout(() => location.reload(), 1500); }
+        } else {
+            alert('Hata: ' + result.message);
+        }
+    }
+</script>
+}
+
+
